@@ -50,22 +50,29 @@ void setup() {
 #ifdef WIO_LITE_AI
   if (!DEV.begin()) {
     LOG.println("initialization failed!");
+    return;
   }
 #else
   if (!DEV.begin(SDCARD_SS_PIN,SDCARD_SPI,4000000UL)) {
     LOG.println("initialization failed!");
+    return;
   }    
 #endif
   LOG.println("initialization done.");
 
   File root = DEV.open("/");
+  if (!root || !root.isDirectory()) {
+    LOG.println("Failed to open root");
+    root.close();
+    return;
+  }
   printDirectory(root, 0);
+  root.close();
 
   LOG.println("  -  -  -  -  -  -  -  -  -  -  -  -  -  -  -  -  -  -  -  -  -  -  -  -  -");
   listDir(DEV,"/",0);
 
   LOG.println("done!");
-  root.close();
 }
 
 void loop() {
@@ -76,7 +83,7 @@ void loop() {
     delay(500);   
 }
 
-void printDirectory(File dir, int numTabs) {
+void printDirectory(File &dir, int numTabs) {
   while (true) {
 
     File entry =  dir.openNextFile();
@@ -103,9 +110,14 @@ void printDirectory(File dir, int numTabs) {
 
 void listDir( fs::FS& fs, const char* dirname, int numTabs )
 {
-   File dir= fs.open(dirname);
+  File dir = fs.open(dirname);
+  if (!dir || !dir.isDirectory()) {
+    LOG.println("Failed to open directory");
+    dir.close();
+    return;
+  }
 
-   while (true) {
+  while (true) {
 
     File entry =  dir.openNextFile();
     if (! entry) {
@@ -127,4 +139,5 @@ void listDir( fs::FS& fs, const char* dirname, int numTabs )
     }
     entry.close();
   }
+  dir.close();
 }

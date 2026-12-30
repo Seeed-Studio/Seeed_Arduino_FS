@@ -264,7 +264,7 @@ namespace fs
     {
         FRESULT res;
         UINT i;
-        static char path[257];
+        static char path[sizeof(_name)];
 
         strcpy(path, _name);
         if (!_fno)
@@ -285,11 +285,17 @@ namespace fs
             }
 
             i = strlen(path);
-            if (i && path[i - 1] != '/')
+            const bool separator = i && path[i - 1] != '/';
+            const size_t len = strlen(_fno->fname);
+            if (i + separator + len >= sizeof(path))
+            {
+                continue; // Skip entries whose full path cannot fit in File::_name.
+            }
+            if (separator)
             {
                 path[i++] = '/';
             }
-            sprintf((char *)path + i, "%s", _fno->fname);
+            memcpy(path + i, _fno->fname, len + 1);
 
             if (_fno->fattrib & AM_DIR)
             {
@@ -352,20 +358,40 @@ namespace fs
 
     File FS::open(const char *filepath, uint8_t mode)
     {
-        if(filepath == NULL){
+        if (!filepath)
+        {
             return File();
         }
-        
+
+        // File::name() includes the drive. Only accept paths on this FS.
+        const char drive = '0' + _pdrv;
+        if (filepath[0] && filepath[1] == ':')
+        {
+            if (filepath[0] != drive || filepath[2] != '/')
+            {
+                return File();
+            }
+            filepath += 2;
+        }
+        while (*filepath == '/') ++filepath;
+
+        size_t len = strlen(filepath);
+        const bool directoryOnly = !len || filepath[len - 1] == '/';
+        while (len && filepath[len - 1] == '/') --len;
+        if (len > sizeof(_path) - 4)
+        {
+            return File();
+        }
+
+        memmove(_path + 3, filepath, len);
+        _path[0] = drive;
+        _path[1] = ':';
+        _path[2] = '/';
+        _path[3 + len] = '\0';
+
         FRESULT ret = FR_OK;
         FILINFO v_fileinfo;
-        FS::_path[0] = _T('0' + _pdrv);
-        FS::_path[1] = _T(':');
-        FS::_path[2] = _T('/');
-        FS::_path[3] = '\0';
-        
-        strcat(FS::_path, filepath);
-        
-        if(FS::_path[3] == '\0' || (FS::_path[3] == '/' && FS::_path[4] == '\0')) // root dir
+        if (directoryOnly)
         {
             DIR dir;
             if ((ret = f_opendir(&dir, FS::_path)) == FR_OK)
